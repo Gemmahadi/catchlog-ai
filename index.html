@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CatchLog AI — Offline-first fishing companion</title>
+  <meta name="description" content="CatchLog AI is an offline-first fishing companion for Indonesian anglers. Log catches, get an on-device trip summary, and ask a cloud expert — all through Firebase AI Logic hybrid inference.">
+  <link rel="stylesheet" href="./styles.css?v=20261128f">
+  <!-- App Check debug token (local development only, placeholder value).
+       Loaded as a classic script BEFORE the module so the token global is
+       set before app.js calls initializeAppCheck(). Safe to 404 if removed. -->
+  <script src="./app-check-debug.js?v=20261128f"></script>
+  <script type="module" src="./app.js?v=20261128f"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div>
+        <h1>🎣 CatchLog AI</h1>
+        <p class="tagline">Offline-first fishing companion for Indonesian anglers</p>
+      </div>
+      <div class="status-pills">
+        <span id="net-pill" class="pill pill-online" title="Connection status">● Online</span>
+        <span id="ai-pill" class="pill pill-muted" title="Firebase AI status">AI: checking…</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Firebase not-configured banner (hidden unless config is placeholder/missing) -->
+    <section id="config-banner" class="banner banner-warn" hidden>
+      <strong>Firebase not configured.</strong>
+      <span id="config-banner-text">AI features are disabled. The catch log below works fully offline. To enable AI, fill in <code>firebase-config.js</code> with your Firebase project values (see README.md) and register your App Check debug token.</span>
+    </section>
+
+    <!-- Inference mode selector -->
+    <section class="card">
+      <h2>AI inference mode</h2>
+      <p class="muted">Choose how the Trip Summary routes. “Ask the expert” always uses the cloud model.</p>
+      <div class="mode-row" role="radiogroup" aria-label="Inference mode">
+        <label class="mode-option">
+          <input type="radio" name="aimode" value="auto" checked>
+          <span><strong>Auto</strong> · prefer on-device</span>
+          <small>Gemini Nano when available, else Gemini Flash</small>
+        </label>
+        <label class="mode-option">
+          <input type="radio" name="aimode" value="device">
+          <span><strong>On-device only</strong></span>
+          <small>Gemini Nano, errors if unavailable</small>
+        </label>
+        <label class="mode-option">
+          <input type="radio" name="aimode" value="cloud">
+          <span><strong>Cloud only</strong></span>
+          <small>Gemini Flash, always</small>
+        </label>
+      </div>
+      <p class="muted small" id="nano-status">On-device model: checking…</p>
+    </section>
+
+    <!-- Add a catch -->
+    <section class="card">
+      <h2>Log a catch</h2>
+      <form id="catch-form">
+        <div class="form-grid">
+          <label>Spot
+            <select id="f-spot" required>
+              <option value="danau">Danau Hutan</option>
+              <option value="rawa">Rawa Kabut</option>
+              <option value="kanal">Kanal Kota Tua</option>
+              <option value="palung">Palung Kuil</option>
+            </select>
+          </label>
+          <label>Species
+            <select id="f-species" required></select>
+          </label>
+          <label>Weight (kg)
+            <input id="f-weight" type="number" min="0.001" max="50" step="0.001" placeholder="e.g. 2.4" required>
+          </label>
+          <label>Date
+            <input id="f-date" type="date" required>
+          </label>
+        </div>
+        <label class="full">Notes
+          <input id="f-notes" type="text" maxlength="140" placeholder="Bait, time, conditions… (optional)">
+        </label>
+        <p class="muted small" id="species-hint"></p>
+        <button type="submit" class="btn btn-primary">Add catch</button>
+      </form>
+    </section>
+
+    <!-- Stats -->
+    <section class="stats" id="stats" aria-label="Catch statistics">
+      <div class="stat"><span class="stat-num" id="stat-total">0</span><span class="stat-label">catches</span></div>
+      <div class="stat"><span class="stat-num" id="stat-weight">0 kg</span><span class="stat-label">total weight</span></div>
+      <div class="stat"><span class="stat-num" id="stat-species">0</span><span class="stat-label">species</span></div>
+      <div class="stat"><span class="stat-num" id="stat-pb">—</span><span class="stat-label">personal best</span></div>
+    </section>
+
+    <!-- Catch list -->
+    <section class="card">
+      <div class="list-head">
+        <h2>Your catches</h2>
+        <div class="list-actions">
+          <button id="btn-seed" class="btn btn-ghost" type="button">Seed demo data</button>
+          <button id="btn-clear" class="btn btn-ghost btn-danger" type="button">Clear all</button>
+        </div>
+      </div>
+      <ul id="catch-list" class="catch-list"></ul>
+      <p id="empty-msg" class="muted">No catches yet. Add one above — or seed demo data to try the AI right away.</p>
+    </section>
+
+    <!-- AI: trip summary -->
+    <section class="card">
+      <h2>Trip summary <span class="tag">hybrid</span></h2>
+      <p class="muted">Summarises <strong>today’s</strong> catches and gives one tip. Runs on-device first when the selected mode allows it.</p>
+      <button id="btn-summary" class="btn btn-primary" type="button" disabled>✨ Summarise today’s trip</button>
+      <p class="muted small ai-note" id="summary-note"></p>
+      <div id="summary-result" class="ai-result" hidden>
+        <span id="summary-badge" class="badge"></span>
+        <p id="summary-text"></p>
+        <p class="route-line" id="summary-route"></p>
+      </div>
+    </section>
+
+    <!-- AI: ask the expert -->
+    <section class="card">
+      <h2>Ask the expert <span class="tag">cloud</span></h2>
+      <p class="muted">Ask about market prices, the best next spot or time, or local fishing rules. Answered by the cloud model, with your recent catches as context.</p>
+      <label class="full">Your question
+        <input id="q-text" type="text" maxlength="200" placeholder="e.g. What is a 4 kg Toman worth at the market?">
+      </label>
+      <button id="btn-ask" class="btn btn-primary" type="button" disabled>Ask the expert</button>
+      <p class="muted small ai-note" id="ask-note"></p>
+      <div id="ask-result" class="ai-result" hidden>
+        <span id="ask-badge" class="badge badge-cloud"></span>
+        <p id="ask-text"></p>
+        <p class="route-line" id="ask-route"></p>
+      </div>
+    </section>
+
+    <!-- Routing log -->
+    <section class="card">
+      <h2>Routing log</h2>
+      <p class="muted">Every AI call records which model served it and why. Newest first.</p>
+      <ol id="route-log" class="route-log"></ol>
+      <p id="route-empty" class="muted small">No AI calls yet.</p>
+    </section>
+
+    <footer class="footer">
+      <p>All catches are stored only in your browser (localStorage) — no account, no backend. AI runs through the Firebase AI Logic SDK only: on-device Gemini Nano when available, cloud Gemini Flash as fallback or on request. App Check is enforced; see README.md for setup.</p>
+    </footer>
+  </main>
+</body>
+</html>

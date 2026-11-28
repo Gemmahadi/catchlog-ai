@@ -1,0 +1,7 @@
+# CatchLog AI — never commit credentials or local artefacts.
+# firebase-config.js holds real project keys once filled in; keep it local.
+firebase-config.js
+# app-check-debug.js holds a real App Check debug token once filled in.
+app-check-debug.js
+node_modules/
+.DS_Store
